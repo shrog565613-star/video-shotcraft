@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GSAP test — cinematic text reveals</title>
+<style>
+  @font-face { font-family: InterT; src: url(fonts/inter-200.woff2) format('woff2'); font-weight: 200; }
+  @font-face { font-family: InterT; src: url(fonts/inter-600.woff2) format('woff2'); font-weight: 600; }
+  @font-face { font-family: InterT; src: url(fonts/inter-900.woff2) format('woff2'); font-weight: 900; }
+  @font-face { font-family: PlexArT; src: url(fonts/plex-ar-500.woff2) format('woff2'); font-weight: 500; }
+  html, body { margin: 0; background: #000; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: radial-gradient(ellipse 70% 60% at 50% 45%, #1b1916 0%, #060607 70%); color: #f4f2ee; font-family: InterT, sans-serif; }
+  .eyebrow { position: absolute; top: 250px; width: 100%; text-align: center; font-weight: 200; font-size: 30px; letter-spacing: 0.6em; padding-left: 0.6em; }
+  .rule { position: absolute; top: 312px; left: 760px; width: 400px; height: 1px; background: rgba(244,242,238,.45); transform-origin: 50% 50%; }
+  .headline { position: absolute; top: 350px; width: 100%; text-align: center; font-weight: 900; font-size: 150px; line-height: 1.02; letter-spacing: -0.02em; }
+  .sub { position: absolute; top: 700px; width: 100%; text-align: center; font-weight: 200; font-size: 40px; color: rgba(244,242,238,.75); }
+  .ar { position: absolute; top: 770px; width: 100%; text-align: center; font-family: PlexArT, sans-serif; font-weight: 500; font-size: 46px; }
+  .cards { position: absolute; top: 880px; width: 100%; display: flex; justify-content: center; gap: 28px; }
+  .card { width: 200px; height: 90px; border: 1px solid rgba(244,242,238,.3); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 20px; letter-spacing: .3em; padding-left: .3em; box-sizing: border-box; }
+  .final { position: absolute; top: 470px; width: 100%; text-align: center; font-weight: 600; font-size: 120px; letter-spacing: 0.08em; padding-left: 0.08em; }
+  #hud { position: absolute; right: 24px; bottom: 18px; font: 16px monospace; color: rgba(244,242,238,.4); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="eyebrow">BEHIND EVERY FRAME</div>
+  <div class="rule"></div>
+  <div class="headline">CINEMATIC<br>TEXT REVEALS</div>
+  <div class="sub">Staggered motion. Smooth easing. One timeline.</div>
+  <div class="ar" dir="rtl" lang="ar">نحوّل الأفكار إلى واقع مرئي.</div>
+  <div class="cards"><div class="card">REVEAL</div><div class="card">STAGGER</div><div class="card">EASE</div><div class="card">SEQUENCE</div></div>
+  <div class="final">SEQUENCED.</div>
+  <div id="hud"></div>
+</div>
+<!-- GSAP loaded from the repo's npm install (node_modules), no CDN -->
+<script src="../node_modules/gsap/dist/gsap.min.js"></script>
+<script src="../node_modules/gsap/dist/SplitText.min.js"></script>
+<script>
+  gsap.registerPlugin(SplitText);
+
+  // Build only after fonts load, so SplitText measures the real glyphs.
+  window.ready = document.fonts.ready.then(() => {
+    const headline = SplitText.create('.headline', { type: 'lines,chars', mask: 'lines' }); // GSAP 3.13+ line masks
+    const eyebrow = SplitText.create('.eyebrow', { type: 'chars' });
+    const sub = SplitText.create('.sub', { type: 'words' });
+
+    // One paused master timeline, driven only by seek(): deterministic, frame-accurate
+    // (the same pattern a Remotion component would use: tl.seek(frame / fps)).
+    const tl = gsap.timeline({ paused: true, defaults: { ease: 'expo.out' } });
+
+    tl.addLabel('open')
+      .from('.rule', { scaleX: 0, duration: 1.0, ease: 'power3.inOut' }, 'open')
+      .from(eyebrow.chars, { opacity: 0, y: 14, duration: 0.8, stagger: { each: 0.035, from: 'center' } }, 'open+=0.2')
+
+      .addLabel('headline', 'open+=0.7')
+      // Cinematic reveal: each line's characters rise out of a line mask, staggered.
+      .from(headline.chars, { yPercent: 115, duration: 1.1, stagger: 0.028 }, 'headline')
+      .from('.headline', { letterSpacing: '0.06em', duration: 1.6, ease: 'power2.out' }, 'headline')
+
+      .addLabel('sub', 'headline+=1.0')
+      .from(sub.words, { opacity: 0, y: 24, duration: 0.7, ease: 'power3.out', stagger: 0.06 }, 'sub')
+      .from('.ar', { opacity: 0, y: 24, duration: 0.8, ease: 'power3.out' }, 'sub+=0.35')
+
+      .addLabel('cards', 'sub+=0.8')
+      .from('.card', { opacity: 0, y: 30, scale: 0.92, duration: 0.8, ease: 'power4.out', stagger: { each: 0.09, from: 'start' } }, 'cards')
+
+      .addLabel('exit', 'cards+=1.4')
+      .to(['.eyebrow', '.rule', '.headline', '.sub', '.ar', '.card'], { opacity: 0, y: -30, duration: 0.5, ease: 'power2.in', stagger: 0.04 }, 'exit')
+
+      .addLabel('final', 'exit+=0.6')
+      .from('.final', { opacity: 0, scale: 1.12, letterSpacing: '0.4em', duration: 1.1, ease: 'expo.out' }, 'final')
+      .to({}, { duration: 0.6 }); // hold
+
+    window.tl = tl;
+    window.gsapInfo = { version: gsap.version, duration: tl.duration(), labels: tl.labels, chars: headline.chars.length, lines: headline.lines.length };
+    const hud = document.getElementById('hud');
+    window.seek = (t) => { tl.seek(t, false); hud.textContent = `gsap ${gsap.version} · t=${t.toFixed(2)}s`; };
+    window.seek(0);
+    // Real-time preview when opened in a browser (not during automated capture).
+    if (!location.search.includes('capture')) gsap.ticker.add(() => window.seek(tl.time() + gsap.ticker.deltaRatio() / 60 > tl.duration() ? 0 : (tl.time() + gsap.ticker.deltaRatio() / 60)));
+  });
+</script>
+</body>
+</html>
