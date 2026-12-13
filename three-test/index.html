@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>three-test — cinematic 3D scene</title>
+<style>html,body{margin:0;background:#000}canvas{display:block;width:1920px;height:1080px}</style>
+<!-- Three.js served from the repo's npm install (node_modules), no CDN. Needs an HTTP server: see verify.mjs / serve.mjs -->
+<script type="importmap">
+{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+  import { ready, renderAt, DURATION, FPS } from './scene.js';
+  window.sceneReady = ready.then((info) => {
+    window.renderAt = renderAt;
+    window.sceneInfo = { ...info, duration: DURATION, fps: FPS };
+    renderAt(0);
+    // Real-time looping preview when opened by hand (not during capture)
+    if (!location.search.includes('capture')) { const t0 = performance.now(); const loop = () => { renderAt(((performance.now() - t0) / 1000) % DURATION); requestAnimationFrame(loop); }; loop(); }
+    return window.sceneInfo;
+  });
+</script>
+</body>
+</html>
