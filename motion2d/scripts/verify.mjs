@@ -17,7 +17,7 @@ const names = Object.keys(SCENES), tnames = Object.keys(TRANS);
 const starts = [0];
 names.slice(0, -1).forEach((n, i) => starts.push(starts[i] + SCENES[n] - TRANS[tnames[i]]));
 const windows = tnames.map((t, i) => ({ name: t, from: starts[i + 1], to: starts[i + 1] + TRANS[t] }));
-const matchCutFrame = (() => { const w = windows.find((w) => w.name === 'matchCut'); return w.from + Math.round((w.to - w.from) * 0.5); })();
+const matchCutFrame = (() => { const w = windows.find((w) => w.name === 'matchCut'); return w ? w.from + Math.round((w.to - w.from) * 0.5) : null; })(); // null when the film has no match cut
 
 const results = [];
 const check = (name, fn) => {
@@ -60,15 +60,15 @@ const diff = [...lavfi('tblend=all_mode=difference,signalstats,metadata=print:ke
 const scene = [...lavfi("select='gte(n,1)',metadata=print:key=lavfi.scene_score").matchAll(/pts_time:([\d.]+)[\s\S]*?scene_score=([\d.]+)/g)].map((m) => ({ f: Math.round(+m[1] * 30), s: +m[2] }));
 const cuts = scene.filter((x) => x.s > 0.35);
 check('hard cuts only where designed (the match cut)', () => {
-  const bad = cuts.filter((c) => Math.abs(c.f - matchCutFrame) > 1);
+  const bad = cuts.filter((c) => matchCutFrame === null || Math.abs(c.f - matchCutFrame) > 1);
   ok(!bad.length, `unplanned cuts at ${bad.map((c) => `f${c.f} (${c.s.toFixed(2)})`).join(', ')}`);
-  return `${cuts.length} cut(s): ${cuts.map((c) => `f${c.f} score ${c.s.toFixed(2)}`).join(', ') || 'none'} (match cut planned at f${matchCutFrame})`;
+  return `${cuts.length} cut(s): ${cuts.map((c) => `f${c.f} score ${c.s.toFixed(2)}`).join(', ') || 'none'} ${matchCutFrame === null ? '' : ` (match cut planned at f${matchCutFrame})`}`;
 });
 check('no single-frame motion spikes (change never jumps >4× its local neighbourhood)', () => {
   const spikes = [];
   for (let i = 4; i < diff.length - 4; i++) {
     const f = i + 1; // tblend output i compares frames i and i+1
-    if (Math.abs(f - matchCutFrame) <= 1) continue;
+    if (matchCutFrame !== null && Math.abs(f - matchCutFrame) <= 1) continue;
     const nb = [...diff.slice(i - 4, i), ...diff.slice(i + 1, i + 5)].sort((a, b) => a - b);
     const med = nb[4];
     if (diff[i] > 4 * Math.max(med, 0.6) && diff[i] > 3) spikes.push(`f${f} ${diff[i].toFixed(1)} vs ${med.toFixed(1)}`);
@@ -81,7 +81,7 @@ check('every transition window actually transitions (sustained change, no dead f
   const notes = windows.filter((w) => w.name !== 'matchCut').map((w) => { const seg = diff.slice(w.from, w.to - 1); const m = seg.reduce((a, b) => a + b, 0) / seg.length; ok(m > 0.8, `${w.name} mean change ${m.toFixed(2)}`); return `${w.name} ${m.toFixed(1)}`; });
   return notes.join(' · ');
 });
-check('match cut is seamless (shared shape: the cut changes the picture less than a normal frame of motion)', () => {
+if (matchCutFrame !== null) check('match cut is seamless (shared shape: the cut changes the picture less than a normal frame of motion)', () => {
   const atCut = diff[matchCutFrame - 1];
   const sorted = [...diff].sort((a, b) => a - b), median = sorted[diff.length >> 1];
   ok(atCut < Math.max(3, 2 * median), `change at cut ${atCut.toFixed(2)} vs median ${median.toFixed(2)}`);
