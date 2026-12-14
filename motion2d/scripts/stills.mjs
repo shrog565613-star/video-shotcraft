@@ -11,12 +11,12 @@ const [outDir, ...frames] = process.argv.slice(2);
 if (!outDir || !frames.length) { console.error('usage: node scripts/stills.mjs <outDir> <frame> [...]'); process.exit(1); }
 fs.mkdirSync(outDir, { recursive: true });
 
-const serveUrl = path.resolve('build');
+const serveUrl = path.resolve(process.env.BUNDLE ?? 'build');
 const chromiumOptions = { gl: 'swangle' };
 const browser = await openBrowser('chrome', { chromeMode: 'headless-shell', browserExecutable: '/opt/pw-browsers/chromium_headless_shell', chromiumOptions });
 const files = [];
 try {
-  const composition = await selectComposition({ serveUrl, id: 'Motion2DDemo', puppeteerInstance: browser, chromiumOptions });
+  const composition = await selectComposition({ serveUrl, id: process.env.COMP ?? 'Motion2DDemo', puppeteerInstance: browser, chromiumOptions });
   for (const f of frames.map(Number)) {
     const out = path.join(outDir, `f${String(f).padStart(4, '0')}.jpg`);
     const t0 = Date.now();

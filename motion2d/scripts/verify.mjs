@@ -6,8 +6,9 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const MP4 = 'out/motion2d-demo.mp4';
-const src = fs.readFileSync('src/timeline.ts', 'utf8');
+const MP4 = process.env.MP4 ?? 'out/motion2d-demo.mp4';
+const SHEET = process.env.SHEET ?? 'out/keyframes.jpg';
+const src = fs.readFileSync(process.env.TIMELINE ?? 'src/timeline.ts', 'utf8');
 const block = (name) => Object.fromEntries([...src.match(new RegExp(`${name} = \\{([\\s\\S]*?)\\}`))[1].matchAll(/(\w+):\s*(\d+)/g)].map((m) => [m[1], +m[2]]));
 const SCENES = block('SCENES'), TRANS = block('TRANSITIONS');
 const DURATION = Object.values(SCENES).reduce((a, b) => a + b, 0) - Object.values(TRANS).reduce((a, b) => a + b, 0);
@@ -99,10 +100,10 @@ const chromiumOptions = { gl: 'swangle' };
 const browser = await openBrowser('chrome', { chromeMode: 'headless-shell', browserExecutable: '/opt/pw-browsers/chromium_headless_shell', chromiumOptions });
 const tmp = fs.mkdtempSync('out/verify-');
 const late = (n) => starts[names.indexOf(n)] + SCENES[n] - 30; // well into a long-mounted layer's life
-const hashes = {}, firstStill = {}, probeFrames = [late('opening'), late('image'), late('particles')];
+const hashes = {}, firstStill = {}, probeFrames = [late(names[0]), late(names[Math.floor(names.length / 2)]), late(names[names.length - 2])];
 try {
-  const serveUrl = path.resolve('build');
-  const composition = await selectComposition({ serveUrl, id: 'Motion2DDemo', puppeteerInstance: browser, chromiumOptions });
+  const serveUrl = path.resolve(process.env.BUNDLE ?? 'build');
+  const composition = await selectComposition({ serveUrl, id: process.env.COMP ?? 'Motion2DDemo', puppeteerInstance: browser, chromiumOptions });
   for (const [k, f] of [...probeFrames, ...[...probeFrames].reverse()].entries()) {
     const out = path.join(tmp, `f${f}-${k}.png`);
     await renderStill({ composition, serveUrl, output: out, frame: f, imageFormat: 'png', puppeteerInstance: browser, chromiumOptions });
@@ -128,8 +129,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
 // review sheet: one frame from the middle of each scene + the middle of each transition
 const picks = [...names.map((n, i) => starts[i] + Math.round(SCENES[n] * 0.6)), ...windows.map((w) => Math.round((w.from + w.to) / 2))].sort((a, b) => a - b);
 const sel = picks.map((f) => `eq(n\\,${f})`).join('+');
-execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', MP4, '-vf', `select='${sel}',scale=640:360,tile=4x${Math.ceil(picks.length / 4)}`, '-frames:v', '1', '-vsync', 'vfr', 'out/keyframes.jpg']);
+execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', MP4, '-vf', `select='${sel}',scale=640:360,tile=4x${Math.ceil(picks.length / 4)}`, '-frames:v', '1', '-vsync', 'vfr', SHEET]);
 
 const fails = results.filter((r) => r[0] === 'FAIL').length;
-console.log(`\n${results.length - fails}/${results.length} checks passed  ·  review sheet: out/keyframes.jpg (frames ${picks.join(', ')})`);
+console.log(`\n${results.length - fails}/${results.length} checks passed  ·  review sheet: ${SHEET} (frames ${picks.join(', ')})`);
 process.exit(fails ? 1 : 0);
